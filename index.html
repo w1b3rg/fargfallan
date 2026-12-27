@@ -1,0 +1,109 @@
+<!doctype html><html lang="sv"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Färgfällan</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% 60%,#443587,#120f30 76%);color:white;font:700 16px system-ui;text-align:center;overflow:hidden}
+main{height:100dvh;padding:max(12px,env(safe-area-inset-top)) 12px max(16px,env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:center;justify-content:space-between}
+header{display:flex;width:min(100%,520px);justify-content:space-between;font-size:13px;letter-spacing:2px;color:#cabdff}
+h1{font-size:clamp(24px,7vw,42px);margin:8px 0;font-weight:1000;letter-spacing:-1px}
+canvas{width:100%;min-height:0;flex:1;touch-action:none;cursor:pointer}
+section{width:min(90%,420px)}div{background:#ffffff24;border-radius:20px;overflow:hidden}i{display:block;height:7px;background:#95ffe3;transform-origin:left}
+button{border:none;background:#aeffdc;color:#181331;font:900 19px system-ui;padding:13px 50px;border-radius:18px;box-shadow:0 6px #46bba6;margin:10px}
+footer{min-height:70px;display:grid;place-items:center}p{margin:0;max-width:340px}
+</style>
+<main><header><span id="score"></span><span id="best"></span></header>
+<section><h1 id="title">FÄRGFÄLLAN</h1><div><i></i></div></section>
+<canvas></canvas><p>Tryck på en platta för att springa dit. Var tredje runda ska du undvika färgen!</p>
+<footer><button>Spela</button></footer></main>
+<script>
+const $=q=>document.querySelector(q), c=$('canvas'),g=c.getContext('2d'),btn=$('button')
+const colors=['#55bcff','#ff609c','#ffda55','#69efab'],names=['BLÅ','ROSA','GUL','GRÖN']
+let best=0
+try{best=Number(localStorage.fargBest)||0}catch{}
+let x=2,z=2,tx=2,tz=2,round=0,phase='idle',start=0,duration,target,reverse,last=0,shift=0,fall=false
+const tiles=Array.from({length:25},(_,n)=>[n%5,Math.floor(n/5)])
+const id=(a,b)=>(a%2+2*(b%2)+shift)%4
+const safe=(a,b)=>(id(a,b)===target)!==reverse
+function stats(){
+ $('#score').textContent='RUNDA '+round+' / 8'
+ $('#best').textContent='REKORD '+best
+}
+stats()
+function next(t){
+ round++;stats();phase='run';start=t;duration=4900-round*350
+ shift=(shift+1+Math.floor(Math.random()*3))%4
+ target=Math.floor(Math.random()*4);reverse=round%3===0
+ $('#title').textContent=(reverse?'UNDVIK ':'STÅ PÅ ')+names[target]+' '+(target+1)
+ $('#title').style.color=colors[target]
+ $('p').textContent=reverse?'Alla andra färger är säkra!':'Tryck på en platta med siffran '+(target+1)
+}
+btn.onclick=()=>{btn.hidden=true;round=0;fall=false;x=z=tx=tz=2;next(performance.now())}
+function project(a,b,h){
+ let k=1/(1-.067*(b-2))
+ return [(a-2)*k,(.70*(b-2)-h)*k]
+}
+let scale,cx,cy
+c.onpointerdown=e=>{
+ if(phase!=='run')return
+ let r=c.getBoundingClientRect(),v=(e.clientY-r.top-cy)/scale,b=v/(.7+.067*v)
+ let a=(e.clientX-r.left-cx)/scale*(1-.067*b)
+ if(Math.max(Math.abs(a),Math.abs(b))<2.5){tx=Math.round(a)+2;tz=Math.round(b)+2}
+}
+function face(color,...points){
+ g.fillStyle=color;g.beginPath();for(let p of points)g.lineTo(...p);g.closePath();g.fill()
+}
+function box(a,b,h,w,d,height,color){
+ let point=(i,j,l)=>project(a+i*w/2,b+j*d/2,h+l*height)
+ for(let i of [-1,1]){
+ face('#292452',point(i,-1,0),point(i,1,0),point(i,1,1),point(i,-1,1))
+ }
+ face(color,point(-1,1,0),point(1,1,0),point(1,1,1),point(-1,1,1))
+ face('#16103455',point(-1,1,0),point(1,1,0),point(1,1,1),point(-1,1,1))
+ face(color,point(-1,-1,1),point(1,-1,1),point(1,1,1),point(-1,1,1))
+}
+function frame(t){
+ let dt=Math.min(.1,(t-last)/1000);last=t
+ let u=Math.max(0,(t-start)/(duration||1)),dist=Math.hypot(tx-x,tz-z)
+ if(phase==='run'){
+ let f=Math.min(1,dt*4/(dist||1))
+ x+=(tx-x)*f;z+=(tz-z)*f
+ $('i').style.transform='scaleX('+Math.max(0,1-u)+')'
+ if(u>=1){
+ phase='drop';start=t;duration=950;u=0;fall=!safe(Math.round(x),Math.round(z))
+ if(!fall){best=Math.max(best,round);stats();try{localStorage.fargBest=best}catch{}}
+ }
+ }else if(phase==='drop'&&u>=1){
+ if(fall||round===8){
+ phase='end';btn.hidden=false;btn.textContent='Spela igen'
+ $('#title').textContent=fall?'Du föll!':'Du klarade alla 8!'
+ $('#title').style.color='white'
+ $('p').textContent='Klarade rundor • '+(round-Number(fall))
+ }else{tx=x=Math.round(x);tz=z=Math.round(z);next(t)}
+ }
+ let w=c.clientWidth,h=c.clientHeight,d=Math.min(devicePixelRatio,2)
+ if(c.width!==Math.round(w*d)||c.height!==Math.round(h*d)){c.width=Math.round(w*d);c.height=Math.round(h*d)}
+ scale=Math.min(w/6.25,h/4.55);cx=w/2;cy=h*.425
+ g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,w,h)
+ g.fillStyle='#ffffff66'
+ for(let i=1;i<58;i++)g.fillRect(i*137%w,i*i*47%h,2,2)
+ g.translate(cx,cy);g.scale(scale,scale)
+ let drop=phase==='drop'||phase==='end'?Math.min(1,u)**2*12:0
+ for(let [a,b] of tiles){
+ let y=safe(a,b)?0:-drop,j=id(a,b)
+ box(a,b,y-.19,.95,.95,.19,colors[j])
+ g.fillStyle='#20194c';g.font='900 .34px system-ui';g.textAlign='center';g.textBaseline='middle'
+ g.fillText(j+1,...project(a,b,y))
+ }
+ let y=fall?-drop:.04+.035*Math.sin(t*.007)
+ for(let s of [-1,1]){
+ box(x+s*.11,z,y,.19,.26,.23,'#493ccc')
+ box(x+s*.275,z,y+.24,.13,.24,.31,'#ffb33f')
+ }
+ box(x,z,y+.22,.42,.29,.39,'#ff842f')
+ box(x,z,y+.61,.48,.39,.39,'#fff6ee')
+ box(x,z+.20,y+.70,.41,.035,.20,'#252146')
+ for(let s of [-1,1])box(x+s*.10,z+.23,y+.76,.05,.02,.09,'#85fff4')
+ requestAnimationFrame(frame)
+}
+requestAnimationFrame(frame)
+</script></html>
