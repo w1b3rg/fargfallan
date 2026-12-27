@@ -13,31 +13,57 @@ footer{min-height:70px;display:grid;place-items:center}p{margin:0;max-width:340p
 </style>
 <main><header><span id="score"></span><span id="best"></span></header>
 <section><h1 id="title">FÄRGFÄLLAN</h1><div><i></i></div></section>
-<canvas></canvas><p>Tryck på en platta för att springa dit. Var tredje runda ska du undvika färgen!</p>
-<footer><button>Spela</button></footer></main>
+<aside style="font-size:14px;color:#ffe799;margin-top:8px"></aside><canvas></canvas><p>Tryck på en platta för att springa dit. Var tredje runda ska du undvika färgen!</p>
+<footer><button id="freeze" hidden style="font-size:15px;padding:10px 24px">❄ +2 sekunder</button><button>Spela</button></footer></main>
 <script>
-const $=q=>document.querySelector(q), c=$('canvas'),g=c.getContext('2d'),btn=$('button')
+const $=q=>document.querySelector(q), c=$('canvas'),g=c.getContext('2d'),btn=$('footer button:last-child'),freeze=$('#freeze')
 const colors=['#55bcff','#ff609c','#ffda55','#69efab'],names=['BLÅ','ROSA','GUL','GRÖN']
 let best=0
 try{best=Number(localStorage.fargBest)||0}catch{}
 let x=2,z=2,tx=2,tz=2,round=0,phase='idle',start=0,duration,target,reverse,last=0,shift=0,fall=false
 const tiles=Array.from({length:25},(_,n)=>[n%5,Math.floor(n/5)])
-const id=(a,b)=>(a%2+2*(b%2)+shift)%4
+let board=tiles.map(([a,b])=>a%2+2*(b%2)),star=-1,stars=0,ice=1,memory=false
+const id=(a,b)=>board[b*5+a]
+const levels=['Startfältet','Virveln','Minnet','Blixten','Finalen']
+const level=()=>Math.max(0,Math.floor((round-1)/5))
+freeze.onclick=()=>{
+ if(phase!=='run'||ice<1||performance.now()>=start+duration)return
+ ice--;duration+=2000;stats()
+}
 const safe=(a,b)=>(id(a,b)===target)!==reverse
 function stats(){
- $('#score').textContent='RUNDA '+round+' / 8'
+ $('#score').textContent='NIVÅ '+(level()+1)+' / 5 · '+round+'/25'
+ $('aside').textContent=levels[level()]+'  •  ★ '+stars+'  •  ❄ '+ice
+ freeze.hidden=phase!=='run'||!ice
  $('#best').textContent='REKORD '+best
 }
 stats()
 function next(t){
- round++;stats();phase='run';start=t;duration=4900-round*350
- shift=(shift+1+Math.floor(Math.random()*3))%4
- target=Math.floor(Math.random()*4);reverse=round%3===0
+ round++;phase='run';start=t
+ const l=level()
+ duration=[4400,3700,3500,2700,2350][l]-((round-1)%5)*110
+ memory=l>=2&&round%2===0
+ if(l===0){
+   shift=(shift+1+Math.floor(Math.random()*3))%4
+   board=tiles.map(([a,b])=>(a%2+2*(b%2)+shift)%4)
+ }else{
+   for(let i=24;i>0;i--){
+     const j=Math.floor(Math.random()*(i+1))
+     ;[board[i],board[j]]=[board[j],board[i]]
+   }
+ }
+ reverse=round%3===0
+ const here=id(x,z)
+ target=reverse?here:(here+1+Math.floor(Math.random()*3))%4
+ const choices=tiles.filter(([a,b])=>safe(a,b)&&Math.hypot(a-x,b-z)<4.5)
+ const [a,b]=choices[Math.floor(Math.random()*choices.length)]
+ star=a+b*5
+ stats()
  $('#title').textContent=(reverse?'UNDVIK ':'STÅ PÅ ')+names[target]+' '+(target+1)
  $('#title').style.color=colors[target]
- $('p').textContent=reverse?'Alla andra färger är säkra!':'Tryck på en platta med siffran '+(target+1)
+ $('p').textContent=memory?'Minnesrunda! Plattorna döljs efter halva tiden.':'Landa på ★ för bonus. Tre stjärnor ger +2 s att använda.'
 }
-btn.onclick=()=>{btn.hidden=true;round=0;fall=false;x=z=tx=tz=2;next(performance.now())}
+btn.onclick=()=>{btn.hidden=true;round=0;stars=0;ice=1;fall=false;x=z=tx=tz=2;next(performance.now())}
 function project(a,b,h){
  let k=1/(1-.067*(b-2))
  return [(a-2)*k,(.70*(b-2)-h)*k]
@@ -62,7 +88,7 @@ function box(a,b,h,w,d,height,color){
  face(color,point(-1,-1,1),point(1,-1,1),point(1,1,1),point(-1,1,1))
 }
 function frame(t){
- let dt=Math.min(.1,(t-last)/1000);last=t
+ let dt=Math.max(0,Math.min(.1,(t-last)/1000));last=t
  let u=Math.max(0,(t-start)/(duration||1)),dist=Math.hypot(tx-x,tz-z)
  if(phase==='run'){
  let f=Math.min(1,dt*4/(dist||1))
@@ -70,15 +96,23 @@ function frame(t){
  $('i').style.transform='scaleX('+Math.max(0,1-u)+')'
  if(u>=1){
  phase='drop';start=t;duration=950;u=0;fall=!safe(Math.round(x),Math.round(z))
- if(!fall){best=Math.max(best,round);stats();try{localStorage.fargBest=best}catch{}}
+ freeze.hidden=true
+ if(!fall){
+   if(Math.round(x)+5*Math.round(z)===star){
+     stars++
+     if(stars%3===0)ice++
+     $('p').textContent=stars%3===0?'★ Du fick extra tid att använda!':'★ Stjärna fångad!'
+   }else $('p').textContent='Säker!'
+   if(round%5===0&&round<25)$('p').textContent='Nivå klar! Nästa: '+levels[level()+1]
+   best=Math.max(best,round);stats();try{localStorage.fargBest=best}catch{}}
  }
  }else if(phase==='drop'&&u>=1){
- if(fall||round===8){
+ if(fall||round===25){
  phase='end';btn.hidden=false;btn.textContent='Spela igen'
- $('#title').textContent=fall?'Du föll!':'Du klarade alla 8!'
+ $('#title').textContent=fall?'Du föll!':'Alla 5 nivåer klara!'
  $('#title').style.color='white'
  $('p').textContent='Klarade rundor • '+(round-Number(fall))
- }else{tx=x=Math.round(x);tz=z=Math.round(z);next(t)}
+ }else{tx=x=Math.round(x);tz=z=Math.round(z);next(t);u=0}
  }
  let w=c.clientWidth,h=c.clientHeight,d=Math.min(devicePixelRatio,2)
  if(c.width!==Math.round(w*d)||c.height!==Math.round(h*d)){c.width=Math.round(w*d);c.height=Math.round(h*d)}
@@ -90,9 +124,14 @@ function frame(t){
  let drop=phase==='drop'||phase==='end'?Math.min(1,u)**2*12:0
  for(let [a,b] of tiles){
  let y=safe(a,b)?0:-drop,j=id(a,b)
- box(a,b,y-.19,.95,.95,.19,colors[j])
+ const hidden=memory&&phase==='run'&&u>=.5
+ box(a,b,y-.19,.95,.95,.19,hidden?'#a391da':colors[j])
  g.fillStyle='#20194c';g.font='900 .34px system-ui';g.textAlign='center';g.textBaseline='middle'
- g.fillText(j+1,...project(a,b,y))
+ g.fillText(hidden?'?':j+1,...project(a,b,y))
+ if(!hidden&&star===a+5*b){
+   g.font='bold .32px system-ui'
+   g.fillText('★',...project(a+.27,b-.16,y))
+ }
  }
  let y=fall?-drop:.04+.035*Math.sin(t*.007)
  for(let s of [-1,1]){
